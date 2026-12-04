@@ -24,9 +24,11 @@ const STAR = "🌟"
 const DOT = "•"
 
 const (
-	NOT_COLLECTED = "Not collected yet! Krillion only reveals a day's answers on the day itself."
-	NO_KRILLIONS  = "No krillion " + STAR + " answers today!"
-	NO_QUIPS      = "No quips today!"
+	// krillion took down its answer api (12-04-2026), so no new day can be
+	// collected: only days saved before then are on hand
+	UNSUPPORTED  = "Krillion's answer API is no longer supported, so /krill can't get new days' answers. Days collected before 12-04-2026 still work."
+	NO_KRILLIONS = "No krillion " + STAR + " answers today!"
+	NO_QUIPS     = "No quips today!"
 )
 
 // embed descriptions top out at 4096 characters
@@ -141,12 +143,12 @@ func Register(bcp *types.BotCommandPackage) {
 			}
 
 			answers, err := bcp.Krills.Fetch(day)
-			if errors.Is(err, krills.ErrNotToday) {
-				content := NOT_COLLECTED
-				return edit(&discordgo.WebhookEdit{Content: &content})
-			}
 			if err != nil {
-				content := "❌ couldn't get today's answers: " + err.Error()
+				content := UNSUPPORTED
+				if errors.Is(err, krills.ErrNotToday) {
+					return edit(&discordgo.WebhookEdit{Content: &content})
+				}
+				// still logged, in case krillion brings the api back
 				return errors.Join(err, edit(&discordgo.WebhookEdit{Content: &content}))
 			}
 			questions, ok := bcp.Questions.Get(day)

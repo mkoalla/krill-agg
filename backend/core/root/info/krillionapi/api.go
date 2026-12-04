@@ -37,9 +37,32 @@ func decode(resp *http.Response, into any) error {
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("krillion api %d: %s", resp.StatusCode, bytes.TrimSpace(body))
+		return fmt.Errorf("krillion api %d%s", resp.StatusCode, errorDetail(body))
 	}
 	return json.Unmarshal(body, into)
+}
+
+// longest error body kept in an error: these end up in discord replies
+const MAX_ERROR_DETAIL = 200
+
+// a failed response's body, short enough to show: krillion's {"error": ...}
+// if it sent one, else the body clipped, and nothing for an html page (a
+// missing route is a whole next.js 404 page)
+func errorDetail(body []byte) string {
+	body = bytes.TrimSpace(body)
+	var e struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &e) == nil && e.Error != "" {
+		body = []byte(e.Error)
+	}
+	if len(body) == 0 || body[0] == '<' {
+		return ""
+	}
+	if r := []rune(string(body)); len(r) > MAX_ERROR_DETAIL {
+		body = []byte(string(r[:MAX_ERROR_DETAIL]) + "…")
+	}
+	return ": " + string(body)
 }
 
 // asks where score would land on today's puzzle (date from krillion.DateOf; past
