@@ -135,6 +135,24 @@ func (man *TrackingManager) UntrackAll(guild guildID) (removed int, err error) {
 	return removed, nil
 }
 
+// untracks everything in guilds that aren't in the list (the ones the bot is
+// still in); returns those that had something tracked
+func (man *TrackingManager) Retain(guilds []guildID) (dropped []guildID, err error) {
+	man.mu.RLock()
+	stored := slices.Sorted(maps.Keys(man.tracked))
+	man.mu.RUnlock()
+	for _, guild := range stored {
+		if slices.Contains(guilds, guild) {
+			continue
+		}
+		if _, err := man.UntrackAll(guild); err != nil {
+			return dropped, err
+		}
+		dropped = append(dropped, guild)
+	}
+	return dropped, nil
+}
+
 // makes channel the guild's main channel, overwriting any other, and tracks
 // it if it wasn't. old is the previous main ("" if none)
 func (man *TrackingManager) SetMain(guild guildID, channel channelID) (old channelID, newlyTracked bool, err error) {

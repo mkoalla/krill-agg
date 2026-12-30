@@ -254,6 +254,39 @@ func Start(instr StartInstructions) (session *Session, err error) {
 		}
 	})
 
+	// guilds the bot was removed from while offline: ready lists every guild
+	// it's in, ones in an outage included
+	dgSession.AddHandler(func(s *discordgo.Session, r *discordgo.Ready) {
+		// the state shares this slice and updates it as guilds load
+		s.State.RLock()
+		guilds := make([]string, len(r.Guilds))
+		for i, g := range r.Guilds {
+			guilds[i] = g.ID
+		}
+		s.State.RUnlock()
+
+		dropped, err := instr.Commands.Tracking.Retain(guilds)
+		for _, guild := range dropped {
+			logger.Add(fmt.Sprintf("No longer in guild %s; untracked its channels", guild), audit.LogGroup.BOT)
+		}
+		if err != nil {
+			logger.Warn(fmt.Sprintf("Couldn't untrack guilds the bot left: %v", err), audit.LogGroup.BOT)
+		}
+	})
+
+	// and ones it's removed from while running
+	dgSession.AddHandler(func(s *discordgo.Session, g *discordgo.GuildDelete) {
+		if g.Unavailable { // an outage, not a removal
+			return
+		}
+		removed, err := instr.Commands.Tracking.UntrackAll(g.ID)
+		if err != nil {
+			logger.Warn(fmt.Sprintf("Couldn't untrack guild %s after leaving it: %v", g.ID, err), audit.LogGroup.BOT)
+		} else if removed > 0 {
+			logger.Add(fmt.Sprintf("Removed from guild %s; untracked %d channel(s)", g.ID, removed), audit.LogGroup.BOT)
+		}
+	})
+
 	// take a wild guess
 	err = dgSession.Open()
 	if err != nil {

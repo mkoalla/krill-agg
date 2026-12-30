@@ -91,6 +91,41 @@ func TestMainChannelCascade(t *testing.T) {
 	}
 }
 
+// guilds the bot has left lose their channels and main; the rest are untouched
+func TestRetain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tracking.db")
+	man, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	man.Track("1", "100", "101") //nolint
+	man.Track("2", "200")        //nolint
+	// "3" is a guild with nothing tracked
+	if dropped, err := man.Retain([]string{"2", "3"}); err != nil || !slices.Equal(dropped, []string{"1"}) {
+		t.Fatalf("Retain() = %v %v, want [1]", dropped, err)
+	}
+	if dropped, err := man.Retain([]string{"2", "3"}); err != nil || len(dropped) != 0 {
+		t.Fatalf("second Retain() = %v %v, want none", dropped, err)
+	}
+
+	check := func(when string) {
+		t.Helper()
+		if got := man.Mains(); len(got) != 1 || got["2"] != "200" {
+			t.Fatalf("%s: Mains() = %v, want only guild 2's", when, got)
+		}
+		if man.IsTracked("1", "100") || man.IsTracked("1", "101") || !man.IsTracked("2", "200") {
+			t.Fatalf("%s: channels = %v and %v", when, man.Channels("1"), man.Channels("2"))
+		}
+	}
+	check("in memory")
+	man.Close() //nolint
+	if man, err = New(path); err != nil {
+		t.Fatal(err)
+	}
+	defer man.Close() //nolint
+	check("after reopen")
+}
+
 // the filedict format tracking used before: data(key, value json array)
 func TestMigratesFileDict(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tracking.db")
